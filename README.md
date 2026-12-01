@@ -4,6 +4,15 @@ A full-stack movie discovery web application built as a personal portfolio proje
 
 ---
 
+## Live Demo
+
+- **Web app:** https://movie-discovery-website-mu.vercel.app
+- **API docs (Swagger):** https://cinescope-api.vercel.app/docs
+
+> The backend runs on free-tier serverless hosting. The first request after a period of inactivity can be slow or fail once while the server and database wake up. Retrying is enough.
+
+---
+
 ## Features
 
 ### Core (no login required)
@@ -27,6 +36,7 @@ A full-stack movie discovery web application built as a personal portfolio proje
 | Database | PostgreSQL |
 | Authentication | JWT (via `python-jose`), password hashing with `bcrypt` |
 | External API | [TMDB API](https://www.themoviedb.org/documentation/api) |
+| Deployment | Vercel (frontend and backend as two projects), Neon (managed PostgreSQL) |
 | Version Control | Git & GitHub |
 
 ---
@@ -37,6 +47,13 @@ TMDB API → FastAPI Backend → React Frontend → User
 ```
 
 The backend acts as a proxy between the frontend and TMDB: all external API calls happen server-side, so the TMDB API key is never exposed to the browser. The backend also owns authentication and the watchlist data, which are stored in PostgreSQL.
+
+In production, both parts are deployed from the same monorepo as two separate Vercel projects (Root Directory `frontend` and `backend`), and the backend connects to a Neon PostgreSQL database.
+
+```
+Browser → Vercel (React frontend) → Vercel (FastAPI backend) → Neon (PostgreSQL)
+                                                             ↘ TMDB API
+```
 
 ---
 
@@ -65,6 +82,7 @@ Movie-Discovery-Website/
 │ │ ├── pages/ # HomePage, SearchPage, MovieDetailPage, LoginPage, RegisterPage, WatchlistPage
 │ │ ├── types/ # shared TypeScript types
 │ │ └── router.tsx # route definitions, including the protected /watchlist route
+│ ├── vercel.json # SPA rewrite so client-side routes work on refresh
 │ └── .env # VITE_API_BASE_URL (not committed)
 │
 └── README.md
@@ -117,6 +135,8 @@ JWT_SECRET_KEY=a_long_random_secret_string
 DATABASE_URL=postgresql://postgres:your_password@localhost:5432/cinescope_db
 ```
 
+Optionally set `ALLOWED_ORIGINS` (comma-separated) to allow other frontend origins through CORS. It defaults to `http://localhost:5173`.
+
 Run the server:
 ```bash
 uvicorn app.main:app --reload
@@ -145,6 +165,26 @@ The app will be available at `http://localhost:5173`.
 
 ---
 
+## Deployment
+
+The app is deployed from the `main` branch as two Vercel projects plus a managed database.
+
+**Backend (Vercel, Root Directory `backend`)**
+- Vercel detects FastAPI automatically from `app/main.py`; no start command is needed
+- Dependencies are installed from `requirements.txt` (must be saved as UTF-8)
+- Environment variables: `DATABASE_URL` (Neon pooled connection string), `TMDB_API_KEY`, `JWT_SECRET_KEY`, `ALLOWED_ORIGINS` (local dev origin plus the deployed frontend URL)
+
+**Database (Neon)**
+- Free-tier PostgreSQL; use the **pooled** connection string because serverless functions open short-lived connections
+- Tables are created automatically on startup through `Base.metadata.create_all`
+
+**Frontend (Vercel, Root Directory `frontend`)**
+- Environment variable: `VITE_API_BASE_URL` pointing to the deployed backend URL
+- Vite embeds this value at build time, so the frontend must be redeployed after changing it
+- `vercel.json` rewrites all routes to `index.html` so React Router works on page refresh
+
+---
+
 ## Development Journey
 
 This project was built incrementally, in roughly this order:
@@ -157,6 +197,7 @@ This project was built incrementally, in roughly this order:
 6. **Authentication** — PostgreSQL + SQLAlchemy models, password hashing with `bcrypt`, JWT-based login/register, protected endpoints
 7. **Watchlist** — full CRUD on the backend, an Add/Remove button on the Movie Detail page, a dedicated Watchlist page, and a `ProtectedRoute` guarding it on the frontend
 8. **Polish** — a collapsible genre filter on Home, UI refinements, and consistent English-language UI copy
+9. **Deployment** — made CORS configurable through an environment variable and added a `vercel.json` rewrite for the frontend. The first deployment ran the backend and PostgreSQL on Railway with the frontend on Vercel. After the Railway trial credit ran out, the backend moved to Vercel and the database to Neon. Along the way I fixed a CORS mismatch, empty environment variables, and a `requirements.txt` saved in the wrong encoding (UTF-16 instead of UTF-8)
 
 ---
 
@@ -164,7 +205,8 @@ This project was built incrementally, in roughly this order:
 
 - No "Forgot Password" flow — a lost password currently has no recovery path (would require third-party email delivery)
 - Not a streaming service — only trailers (via YouTube embed) are playable; full movies are out of scope
-- Currently runs locally only; cloud deployment (Vercel + Render + a managed PostgreSQL instance) was scoped and tested but is not kept running
+- Hosted on free tiers, so the first request after inactivity can be slow or fail once (serverless cold start and database wake-up)
+- Free-tier hosting plans can change or expire; the live demo is not guaranteed to stay online indefinitely
 
 ---
 
